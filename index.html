@@ -1,0 +1,819 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>项目管家 · Apple 浅色极简 Bento 看板</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            apple: {
+              bg: '#F5F5F7',
+              card: '#FFFFFF',
+              sidebar: '#FBFBFD',
+              track: '#E5E5EA',
+              fill: '#F2F2F7',
+              border: 'rgba(0, 0, 0, 0.06)',
+              text: '#1D1D1F',
+              muted: '#86868B',
+              subtle: '#AEAEB2',
+              blue: '#0071E3',
+              red: '#FF3B30',
+              green: '#34C759',
+              orange: '#FF9500'
+            }
+          },
+          fontFamily: {
+            sans: ['-apple-system', 'BlinkMacSystemFont', '"SF Pro Display"', '"SF Pro Text"', '"PingFang SC"', '"Helvetica Neue"', 'sans-serif']
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body { background-color: #F5F5F7; color: #1D1D1F; -webkit-font-smoothing: antialiased; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .apple-card {
+      background: #FFFFFF;
+      border: 1px solid rgba(0, 0, 0, 0.05);
+      border-radius: 18px;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.025);
+    }
+    .apple-popover {
+      background: rgba(255, 255, 255, 0.88);
+      border: 1px solid rgba(0, 0, 0, 0.08);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.12);
+      backdrop-filter: blur(28px);
+      -webkit-backdrop-filter: blur(28px);
+    }
+    /* 400ms ease-out 数据变更过渡 */
+    .bar-fill { transition: width 400ms ease-out; }
+    .ring-arc { transition: stroke-dasharray 400ms ease-out, stroke-dashoffset 400ms ease-out; }
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(0, 0, 0, 0.12); border-radius: 99px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(0, 0, 0, 0.22); }
+    @media (prefers-reduced-motion: reduce) {
+      .bar-fill, .ring-arc { transition: none; }
+    }
+  </style>
+</head>
+<body class="h-screen overflow-hidden flex flex-col selection:bg-apple-blue/15">
+
+  <header class="h-14 shrink-0 px-6 border-b border-black/[0.06] flex items-center justify-between bg-[#F5F5F7]/85 backdrop-blur-xl z-20">
+    <div class="flex items-center gap-2.5">
+      <button onclick="navigateOverview()" class="flex items-center gap-2.5 group focus:outline-none">
+        <div class="w-7 h-7 rounded-lg bg-white border border-black/[0.06] flex items-center justify-center text-apple-text group-hover:bg-apple-fill transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24">
+            <rect x="3" y="3" width="7" height="7" rx="1.5" />
+            <rect x="14" y="3" width="7" height="7" rx="1.5" />
+            <rect x="3" y="14" width="7" height="7" rx="1.5" />
+            <rect x="14" y="14" width="7" height="7" rx="1.5" />
+          </svg>
+        </div>
+        <span class="text-[15px] font-semibold tracking-tight text-apple-text">项目管家</span>
+      </button>
+      <span class="text-apple-subtle text-sm">/</span>
+      <span id="breadcrumb-title" class="text-[14px] text-apple-muted font-medium">总览</span>
+    </div>
+
+    <div class="flex items-center gap-2.5">
+      <button id="btn-demo-toggle" onclick="toggleDemoData()"
+        class="text-[12px] text-apple-muted hover:text-apple-text bg-black/[0.04] hover:bg-black/[0.07] px-2.5 py-1.5 rounded-lg transition">
+        清空数据预览空态
+      </button>
+      <div class="relative hidden sm:block">
+        <svg class="w-3.5 h-3.5 text-apple-muted absolute left-3 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24">
+          <circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" stroke-linecap="round" />
+        </svg>
+        <input id="global-search" type="text" placeholder="搜索项目或难点..." oninput="handleSearch(this.value)"
+          class="w-56 bg-black/[0.045] hover:bg-black/[0.065] focus:bg-white text-[13px] text-apple-text placeholder-apple-subtle pl-8 pr-10 py-1.5 rounded-lg border border-transparent focus:border-black/[0.1] focus:outline-none transition" />
+        <kbd class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] text-apple-muted bg-white/80 border border-black/[0.06] px-1.5 py-0.5 rounded">⌘K</kbd>
+      </div>
+      <button onclick="toggleSidebar()" title="展开/收起助手"
+        class="w-8 h-8 rounded-lg flex items-center justify-center text-apple-muted hover:text-apple-text hover:bg-black/[0.05] transition">
+        <svg class="w-[18px] h-[18px]" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+          <rect x="3" y="4" width="18" height="16" rx="2.5" />
+          <path d="M15 4v16" />
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="flex-1 flex overflow-hidden">
+    <main class="flex-1 overflow-y-auto p-6">
+      <div id="view-container" class="max-w-[1280px] mx-auto space-y-5"></div>
+    </main>
+
+    <aside id="assistant-sidebar" class="w-[360px] shrink-0 border-l border-apple-track bg-apple-sidebar flex flex-col transition-all duration-300">
+      <div class="h-12 px-4 border-b border-black/[0.05] flex items-center justify-between shrink-0">
+        <div class="flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-apple-green"></span>
+          <span class="text-[13px] font-semibold text-apple-text">助手</span>
+        </div>
+        <span id="chat-scope-badge" class="text-[11px] text-apple-muted bg-black/[0.045] px-2.5 py-0.5 rounded-full font-medium">范围：全部项目</span>
+      </div>
+      <div id="chat-messages" class="flex-1 overflow-y-auto p-4 flex flex-col text-[13px] leading-relaxed"></div>
+      <div id="prompt-chips" class="px-4 pb-2 flex flex-wrap gap-1.5 shrink-0"></div>
+      <div class="p-3.5 pt-1.5 relative shrink-0">
+        <div id="slash-menu" class="hidden absolute bottom-full left-3.5 right-3.5 mb-2 apple-popover rounded-2xl p-1.5 z-30">
+          <div class="px-2.5 py-1 flex items-center justify-between">
+            <span class="text-[11px] text-apple-muted font-medium">快捷指令</span>
+            <span class="text-[10px] text-apple-subtle">↑↓ 选择 · Tab 补全 · Esc 关闭</span>
+          </div>
+          <div id="slash-menu-list" class="space-y-0.5"></div>
+        </div>
+        <div class="bg-white border border-black/[0.09] focus-within:border-apple-blue/50 focus-within:ring-2 focus-within:ring-apple-blue/10 rounded-2xl p-2 flex items-end gap-2 transition">
+          <textarea id="chat-input" rows="1" placeholder="输入问题，或输入 / 调用指令…"
+            class="flex-1 bg-transparent text-[13px] text-apple-text placeholder-apple-subtle resize-none focus:outline-none px-1.5 py-1 max-h-28"></textarea>
+          <button onclick="sendChatMessage()"
+            class="w-7 h-7 rounded-full bg-apple-text text-white flex items-center justify-center hover:opacity-85 active:scale-95 transition shrink-0">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path d="M12 19V5M5 12l7-7 7 7" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    // ==================== 1. 演示数据 ====================
+    const SAMPLE_PROJECTS = [
+      {
+        id: 'p1',
+        name: '智慧园区二期交付',
+        owner: '林致远',
+        stage: '联调测试',
+        summary: '完成园区 12 栋楼宇物联网网关接入与能耗大屏联调，当前进入压力测试与验收准备阶段。',
+        inspection: { date: '2026-12-14', status: '待整改', comment: '边缘网关断网重连耗时超过 15 秒，需优化缓存策略。' },
+        difficulties: [
+          { id: 'd1', title: '边缘网关断网重连延迟偏高', resolved: false, isNew: true, days: 2, solution: '正在切换为本地 SQLite 异步队列' },
+          { id: 'd2', title: '能耗历史数据迁移存在时区偏移', resolved: false, isNew: false, days: 6, solution: '统一清洗为 UTC+8 时间戳' },
+          { id: 'd3', title: '门禁硬件厂商 SDK 内存泄漏', resolved: true, isNew: false, days: 0, solution: '已升级至 v2.4.1 补丁版本' }
+        ]
+      },
+      {
+        id: 'p2',
+        name: '蛋白质动力学预测平台',
+        owner: '王坚',
+        stage: '核心算法迭代',
+        summary: '构建膜蛋白变构效应与多构象预测流水线，打通前端分子可视化与后端 GPU 调度集群。',
+        inspection: { date: '2026-12-15', status: '通过', comment: '基准测试集精度达标，推理耗时较上月降低 32%。' },
+        difficulties: [
+          { id: 'd4', title: '大体系跨膜蛋白显存峰值溢出', resolved: false, isNew: true, days: 1, solution: '引入分块注意力与混合精度推理' },
+          { id: 'd5', title: '多卡并行调度偶发死锁', resolved: true, isNew: false, days: 0, solution: '已修复 NCCL 超时参数配置' }
+        ]
+      },
+      {
+        id: 'p3',
+        name: '企业知识库检索引擎',
+        owner: '陈思源',
+        stage: '灰度上线',
+        summary: '基于本地优先架构实现工程图纸与标书的语义检索，支持私有化部署与权限隔离。',
+        inspection: { date: '2026-12-12', status: '通过', comment: '召回率与权限校验均符合验收标准。' },
+        difficulties: [
+          { id: 'd6', title: '扫描版 PDF 复杂表格解析错位', resolved: false, isNew: false, days: 9, solution: '接入版面分析模型重新切片' },
+          { id: 'd7', title: '百万级向量索引冷启动偏慢', resolved: false, isNew: false, days: 4, solution: '启用 HNSW 内存映射预热' },
+          { id: 'd8', title: '增量更新触发全量重建问题', resolved: false, isNew: true, days: 1, solution: '排查文档哈希比对逻辑' }
+        ]
+      },
+      {
+        id: 'p4',
+        name: '跨端协同桌面工作台',
+        owner: '周明轩',
+        stage: '需求冻结',
+        summary: '整合本地 CLI 智能体与多窗口工作流，提供统一的会话管理与文件上下文挂载能力。',
+        inspection: { date: '2026-12-10', status: '通过', comment: '核心交互原型评审通过，进入开发排期。' },
+        difficulties: [
+          { id: 'd9', title: 'macOS 沙盒权限下终端环境变量丢失', resolved: true, isNew: false, days: 0, solution: '改为登录 Shell 方式拉起子进程' }
+        ]
+      }
+    ];
+
+    const SAMPLE_TREND = [
+      { day: '12/10', added: 2, resolved: 1 },
+      { day: '12/11', added: 1, resolved: 2 },
+      { day: '12/12', added: 3, resolved: 1 },
+      { day: '12/13', added: 1, resolved: 3 },
+      { day: '12/14', added: 2, resolved: 2 },
+      { day: '12/15', added: 3, resolved: 1 },
+      { day: '12/16', added: 2, resolved: 2 }
+    ];
+
+    const EMPTY_TREND = SAMPLE_TREND.map(function (d) { return { day: d.day, added: 0, resolved: 0 }; });
+
+    let state = {
+      currentView: 'overview',
+      selectedProjectId: null,
+      barMode: 'unresolved',
+      subpageFilter: 'all',
+      searchQuery: '',
+      sidebarOpen: true,
+      hasMessages: false,
+      projects: JSON.parse(JSON.stringify(SAMPLE_PROJECTS)),
+      trend7Days: JSON.parse(JSON.stringify(SAMPLE_TREND))
+    };
+
+    // 上一次渲染的统计值，用于 400ms 数字滚动过渡的起点
+    let prevStats = null;
+
+    const SLASH_COMMANDS = [
+      { cmd: '/new', usage: '/new [项目名称]', template: '/new 项目名称', desc: '新建并纳管一个项目' },
+      { cmd: '/del', usage: '/del [项目名称]', template: '/del 项目名称', desc: '删除指定项目（需二次确认）' },
+      { cmd: '/add', usage: '/add [项目名] [难点描述]', template: '/add 项目名 难点描述', desc: '为指定项目登记一条新增难点' },
+      { cmd: '/done', usage: '/done [难点关键词]', template: '/done 难点关键词', desc: '将匹配的难点标记为已解决' },
+      { cmd: '/check', usage: '/check [项目名] [通过/待整改] [评语]', template: '/check 项目名 通过/待整改 评语', desc: '更新项目最新检查结论' }
+    ];
+
+    // ==================== 2. 统计计算 ====================
+    function getGlobalStats() {
+      let totalProjects = state.projects.length;
+      let unresolved = 0, resolved = 0, newCount = 0, passed = 0;
+      state.projects.forEach(function (p) {
+        if (p.inspection.status === '通过') passed++;
+        p.difficulties.forEach(function (d) {
+          if (d.resolved) resolved++;
+          else unresolved++;
+          if (d.isNew && !d.resolved) newCount++;
+        });
+      });
+      const passRate = totalProjects ? Math.round((passed / totalProjects) * 100) : 0;
+      return { totalProjects: totalProjects, unresolved: unresolved, resolved: resolved, newCount: newCount, passRate: passRate, passed: passed };
+    }
+
+    // ==================== 3. 主界面渲染 ====================
+    function render() {
+      const container = document.getElementById('view-container');
+      const breadcrumb = document.getElementById('breadcrumb-title');
+      const scopeBadge = document.getElementById('chat-scope-badge');
+      const demoBtn = document.getElementById('btn-demo-toggle');
+      demoBtn.textContent = state.projects.length ? '清空数据预览空态' : '恢复演示数据';
+      if (state.currentView === 'overview') {
+        breadcrumb.textContent = '总览';
+        scopeBadge.textContent = '范围：全部项目';
+        container.innerHTML = renderOverview();
+        renderPromptChips(['生成本周全局风险简报', '待解决难点最多的是哪个项目？', '汇总未通过检查的项目']);
+      } else {
+        const p = state.projects.find(function (x) { return x.id === state.selectedProjectId; });
+        if (!p) { navigateOverview(); return; }
+        breadcrumb.textContent = p.name;
+        scopeBadge.textContent = '范围：' + p.name;
+        container.innerHTML = renderProjectSubpage(p);
+        renderPromptChips(['总结该项目当前卡点', '上次检查的整改要点是什么？', '列出所有未解决难点']);
+      }
+      if (!state.hasMessages) renderChatWelcome();
+      animateKpiNumbers();
+    }
+
+    // KPI 数字 400ms ease-out 滚动过渡（尊重 prefers-reduced-motion）
+    function animateKpiNumbers() {
+      const s = getGlobalStats();
+      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const from = prevStats || s;
+      prevStats = s;
+      document.querySelectorAll('[data-kpi]').forEach(function (el) {
+        const key = el.getAttribute('data-kpi');
+        const target = key === 'passRate' ? s.passRate : s[key];
+        if (reduce || from[key] === target) {
+          el.textContent = key === 'passRate' ? (state.projects.length ? target + '%' : '—') : String(target);
+          return;
+        }
+        const start = from[key] || 0;
+        const t0 = performance.now();
+        (function tick(now) {
+          const p = Math.min((now - t0) / 400, 1);
+          const eased = 1 - Math.pow(1 - p, 3);
+          const val = Math.round(start + (target - start) * eased);
+          el.textContent = key === 'passRate' ? val + '%' : String(val);
+          if (p < 1) requestAnimationFrame(tick);
+        })(t0);
+      });
+    }
+
+    function renderOverview() {
+      const s = getGlobalStats();
+      const filteredProjects = state.projects.filter(function (p) {
+        return !state.searchQuery ||
+          p.name.indexOf(state.searchQuery) !== -1 ||
+          p.difficulties.some(function (d) { return d.title.indexOf(state.searchQuery) !== -1; });
+      });
+      // 环形图只统计互斥的待解决与已解决；本期新增是待解决的子项，不单独占弧
+      const totalDiff = s.unresolved + s.resolved;
+      const r = 52, circ = 2 * Math.PI * r;
+      const resolvedArc = totalDiff ? (s.resolved / totalDiff) * circ : 0;
+      const unresolvedArc = totalDiff ? (s.unresolved / totalDiff) * circ : 0;
+      const ranked = state.projects.map(function (p) {
+        return {
+          id: p.id,
+          name: p.name,
+          val: state.barMode === 'unresolved'
+            ? p.difficulties.filter(function (d) { return !d.resolved; }).length
+            : p.difficulties.filter(function (d) { return d.isNew && !d.resolved; }).length
+        };
+      }).sort(function (a, b) { return b.val - a.val; });
+      const maxVal = Math.max.apply(null, ranked.map(function (x) { return x.val; }).concat([1]));
+
+      return '' +
+        '<section class="grid grid-cols-2 lg:grid-cols-4 gap-4">' +
+          kpiCard('在研项目总数', 'totalProjects', s.totalProjects ? '全部纳管中' : '暂无纳管项目', 'bg-apple-muted') +
+          kpiCard('待解决难点', 'unresolved', '已闭环 ' + s.resolved + ' 项', 'bg-apple-red') +
+          kpiCard('本期新增难点', 'newCount', s.newCount ? '需重点跟进' : '暂无新增记录', 'bg-apple-blue') +
+          kpiCard('检查通过率', 'passRate', s.totalProjects ? s.passed + '/' + s.totalProjects + ' 项通过' : '暂无检查记录', 'bg-apple-green') +
+        '</section>' +
+
+        '<section class="grid grid-cols-1 lg:grid-cols-12 gap-4">' +
+          '<div class="apple-card p-5 lg:col-span-5 flex flex-col justify-between">' +
+            '<div class="flex items-center justify-between mb-4">' +
+              '<h2 class="text-[14px] font-semibold text-apple-text">难点闭环分布</h2>' +
+              '<span class="text-[11.5px] text-apple-muted">共 ' + totalDiff + ' 条记录</span>' +
+            '</div>' +
+            '<div class="flex items-center justify-around gap-4 my-auto py-2">' +
+              '<div class="relative w-36 h-36 shrink-0 flex items-center justify-center">' +
+                '<svg class="w-full h-full -rotate-90" viewBox="0 0 132 132">' +
+                  '<circle cx="66" cy="66" r="' + r + '" fill="none" stroke="#E5E5EA" stroke-width="13" />' +
+                  (resolvedArc > 0 ? '<circle class="ring-arc" cx="66" cy="66" r="' + r + '" fill="none" stroke="#34C759" stroke-width="13" style="stroke-dasharray: ' + resolvedArc + ' ' + circ + '; stroke-dashoffset: 0" stroke-linecap="round" />' : '') +
+                  (unresolvedArc > 0 ? '<circle class="ring-arc" cx="66" cy="66" r="' + r + '" fill="none" stroke="#FF3B30" stroke-width="13" style="stroke-dasharray: ' + unresolvedArc + ' ' + circ + '; stroke-dashoffset: ' + (-resolvedArc) + '" stroke-linecap="round" />' : '') +
+                '</svg>' +
+                '<div class="absolute inset-0 flex flex-col items-center justify-center">' +
+                  '<span class="text-2xl font-semibold tabular-nums text-apple-text" data-ring-center>' + s.unresolved + '</span>' +
+                  '<span class="text-[11px] text-apple-muted">待解决</span>' +
+                '</div>' +
+              '</div>' +
+              '<div class="space-y-3 flex-1 max-w-[175px]">' +
+                '<div>' +
+                  '<div class="flex items-center justify-between text-[13px]">' +
+                    '<span class="flex items-center gap-2 text-apple-text font-medium"><i class="w-2 h-2 rounded-full bg-apple-red"></i>待解决</span>' +
+                    '<span class="tabular-nums font-semibold">' + s.unresolved + '</span>' +
+                  '</div>' +
+                  '<div class="flex items-center justify-between text-[11.5px] text-apple-muted pl-4 mt-1">' +
+                    '<span>↳ 其中本期新增</span>' +
+                    '<span class="tabular-nums text-apple-blue font-medium">' + s.newCount + '</span>' +
+                  '</div>' +
+                '</div>' +
+                '<div class="pt-2 border-t border-black/[0.05] flex items-center justify-between text-[13px]">' +
+                  '<span class="flex items-center gap-2 text-apple-muted"><i class="w-2 h-2 rounded-full bg-apple-green"></i>已解决</span>' +
+                  '<span class="tabular-nums font-medium text-apple-text">' + s.resolved + '</span>' +
+                '</div>' +
+              '</div>' +
+            '</div>' +
+          '</div>' +
+
+          '<div class="apple-card p-5 lg:col-span-7 flex flex-col">' +
+            '<div class="flex items-center justify-between mb-4">' +
+              '<h2 class="text-[14px] font-semibold text-apple-text">项目卡点排行</h2>' +
+              '<div class="bg-[#E5E5EA]/75 p-0.5 rounded-[9px] flex text-[12px]">' +
+                '<button onclick="setBarMode(\'unresolved\')" class="px-2.5 py-1 rounded-[7px] transition ' + (state.barMode === 'unresolved' ? 'bg-white text-apple-text font-medium shadow-sm' : 'text-apple-muted hover:text-apple-text') + '">待解决</button>' +
+                '<button onclick="setBarMode(\'new\')" class="px-2.5 py-1 rounded-[7px] transition ' + (state.barMode === 'new' ? 'bg-white text-apple-text font-medium shadow-sm' : 'text-apple-muted hover:text-apple-text') + '">本期新增</button>' +
+              '</div>' +
+            '</div>' +
+            '<div class="space-y-3.5 my-auto">' +
+              (ranked.length ? ranked.map(function (item) {
+                return '<div onclick="openProject(\'' + item.id + '\')" class="group cursor-pointer">' +
+                  '<div class="flex items-center justify-between text-[13px] mb-1.5">' +
+                    '<span class="text-apple-text font-medium group-hover:text-apple-blue transition">' + item.name + '</span>' +
+                    '<span class="tabular-nums text-apple-muted font-medium">' + item.val + ' 项</span>' +
+                  '</div>' +
+                  '<div class="h-1.5 w-full bg-apple-fill rounded-full overflow-hidden">' +
+                    '<div class="bar-fill h-full rounded-full ' + (state.barMode === 'unresolved' ? 'bg-apple-red' : 'bg-apple-blue') + '" style="width: ' + (item.val ? Math.max((item.val / maxVal) * 100, 6) : 0) + '%"></div>' +
+                  '</div>' +
+                '</div>';
+              }).join('') : skeletonBars()) +
+            '</div>' +
+          '</div>' +
+        '</section>' +
+
+        '<section class="grid grid-cols-1 lg:grid-cols-12 gap-4">' +
+          renderResolvedRanking() +
+          '<div class="apple-card p-5 lg:col-span-7 flex flex-col justify-between">' +
+            '<div class="flex items-center justify-between mb-3">' +
+              '<h2 class="text-[14px] font-semibold text-apple-text">近 7 日难点走势</h2>' +
+              '<div class="flex items-center gap-3 text-[11.5px] text-apple-muted">' +
+                '<span class="flex items-center gap-1.5"><i class="w-2 h-2 rounded-full bg-apple-blue"></i>新增</span>' +
+                '<span class="flex items-center gap-1.5"><i class="w-2 h-2 rounded-full bg-apple-green"></i>解决</span>' +
+              '</div>' +
+            '</div>' +
+            renderTrendSVG() +
+          '</div>' +
+        '</section>';
+    }
+
+    // 底行左侧：项目已解决难点排行（5 列）
+    function renderResolvedRanking() {
+      const s = getGlobalStats();
+      const ranked = state.projects.map(function (p) {
+        return { id: p.id, name: p.name, val: p.difficulties.filter(function (d) { return d.resolved; }).length };
+      }).sort(function (a, b) { return b.val - a.val; });
+      const maxVal = Math.max.apply(null, ranked.map(function (x) { return x.val; }).concat([1]));
+      return '<div class="apple-card p-5 lg:col-span-5 flex flex-col">' +
+        '<div class="flex items-center justify-between mb-4">' +
+          '<h2 class="text-[14px] font-semibold text-apple-text">项目已解决难点排行</h2>' +
+          '<span class="text-[11.5px] text-apple-muted">已闭环 ' + s.resolved + ' 项</span>' +
+        '</div>' +
+        '<div class="space-y-3.5 my-auto">' +
+          (ranked.length ? ranked.map(function (item) {
+            return '<div onclick="openProject(\'' + item.id + '\')" class="group cursor-pointer">' +
+              '<div class="flex items-center justify-between text-[13px] mb-1.5">' +
+                '<span class="text-apple-text font-medium group-hover:text-apple-blue transition">' + item.name + '</span>' +
+                '<span class="tabular-nums text-apple-muted font-medium">' + item.val + ' 项</span>' +
+              '</div>' +
+              '<div class="h-1.5 w-full bg-apple-fill rounded-full overflow-hidden">' +
+                '<div class="bar-fill h-full rounded-full bg-apple-green" style="width: ' + (item.val ? Math.max((item.val / maxVal) * 100, 6) : 0) + '%"></div>' +
+              '</div>' +
+            '</div>';
+          }).join('') : skeletonBars()) +
+        '</div>' +
+      '</div>';
+    }
+
+    function skeletonBars() {
+      return '<div class="space-y-4 py-2 opacity-60">' +
+        [72, 48, 30].map(function (w) {
+          return '<div><div class="flex justify-between mb-1.5"><div class="h-3 w-28 bg-apple-fill rounded"></div><div class="h-3 w-8 bg-apple-fill rounded"></div></div>' +
+            '<div class="h-1.5 w-full bg-apple-fill rounded-full overflow-hidden"><div class="h-full bg-apple-track rounded-full" style="width:' + w + '%"></div></div></div>';
+        }).join('') +
+      '</div>';
+    }
+
+    function renderProjectSubpage(p) {
+      const newDiffs = p.difficulties.filter(function (d) { return d.isNew && !d.resolved; });
+      const list = p.difficulties.filter(function (d) {
+        if (state.subpageFilter === 'unresolved') return !d.resolved;
+        if (state.subpageFilter === 'resolved') return d.resolved;
+        return true;
+      });
+      const badgeCls = p.inspection.status === '通过' ? 'text-apple-green bg-apple-green/10' : 'text-apple-orange bg-apple-orange/10';
+      let html = '' +
+        '<div class="flex items-center justify-between">' +
+          '<button onclick="navigateOverview()" class="flex items-center gap-1 text-[13px] font-medium text-apple-blue hover:opacity-75 transition">' +
+            '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6" stroke-linecap="round" stroke-linejoin="round" /></svg>' +
+            '返回总览' +
+          '</button>' +
+          '<span class="text-[12px] text-apple-muted">阶段：' + p.stage + ' · 负责人：' + p.owner + '</span>' +
+        '</div>' +
+        '<section class="grid grid-cols-1 lg:grid-cols-12 gap-4">' +
+          '<div class="apple-card p-5 lg:col-span-7">' +
+            '<h2 class="text-[12.5px] font-medium text-apple-muted mb-2">项目概括</h2>' +
+            '<p class="text-[14px] text-apple-text leading-relaxed">' + p.summary + '</p>' +
+          '</div>' +
+          '<div class="apple-card p-5 lg:col-span-5 flex flex-col justify-between">' +
+            '<div class="flex items-center justify-between mb-2">' +
+              '<h2 class="text-[12.5px] font-medium text-apple-muted">最近检查情况</h2>' +
+              '<span class="text-[11px] px-2.5 py-0.5 rounded-full font-medium ' + badgeCls + '">' + p.inspection.status + '</span>' +
+            '</div>' +
+            '<p class="text-[13.5px] text-apple-text leading-relaxed">' + p.inspection.comment + '</p>' +
+            '<div class="text-[11.5px] text-apple-subtle mt-3">检查日期：' + p.inspection.date + '</div>' +
+          '</div>' +
+        '</section>';
+      if (newDiffs.length) {
+        html += '<section class="rounded-[18px] p-5 bg-apple-blue/[0.06] border border-apple-blue/15">' +
+          '<div class="flex items-center gap-2 mb-2.5">' +
+            '<span class="w-2 h-2 rounded-full bg-apple-blue"></span>' +
+            '<h2 class="text-[13px] font-semibold text-apple-blue">本期新增难点（' + newDiffs.length + '）</h2>' +
+          '</div><div class="space-y-2">' +
+          newDiffs.map(function (d) {
+            return '<div class="text-[13.5px] text-apple-text flex items-center justify-between gap-4">' +
+              '<span class="font-medium">' + d.title + '</span>' +
+              '<span class="text-[12px] text-apple-muted shrink-0">' + (d.solution || '待制定对策') + '</span></div>';
+          }).join('') +
+          '</div></section>';
+      }
+      html += '<section class="apple-card p-5">' +
+        '<div class="flex items-center justify-between mb-4">' +
+          '<h2 class="text-[14px] font-semibold text-apple-text">项目难点清单</h2>' +
+          '<div class="bg-[#E5E5EA]/75 p-0.5 rounded-[9px] flex text-[12px]">' +
+            [['all', '全部'], ['unresolved', '未解决'], ['resolved', '已解决']].map(function (pair) {
+              return '<button onclick="setSubpageFilter(\'' + pair[0] + '\')" class="px-2.5 py-1 rounded-[7px] transition ' + (state.subpageFilter === pair[0] ? 'bg-white text-apple-text font-medium shadow-sm' : 'text-apple-muted hover:text-apple-text') + '">' + pair[1] + '</button>';
+            }).join('') +
+          '</div>' +
+        '</div>' +
+        '<div class="divide-y divide-black/[0.05]">' +
+          (list.length ? list.map(function (d) {
+            return '<div class="py-3.5 flex items-start justify-between gap-4">' +
+              '<div class="space-y-1"><div class="flex items-center gap-2">' +
+                '<span class="text-[11px] px-2 py-0.5 rounded-full font-medium ' + (d.resolved ? 'bg-apple-green/10 text-apple-green' : 'bg-apple-red/10 text-apple-red') + '">' + (d.resolved ? '已解决' : '待解决') + '</span>' +
+                (d.isNew && !d.resolved ? '<span class="text-[11px] px-1.5 py-0.5 rounded bg-apple-blue/10 text-apple-blue font-medium">新增</span>' : '') +
+                '<span class="text-[13.5px] font-medium ' + (d.resolved ? 'text-apple-muted line-through' : 'text-apple-text') + '">' + d.title + '</span>' +
+              '</div>' +
+              '<p class="text-[12.5px] text-apple-muted pl-1">对策：' + (d.solution || '暂未填写') + '</p></div>' +
+              '<span class="text-[11.5px] text-apple-subtle shrink-0 tabular-nums">' + (d.resolved ? '已闭环' : '滞留 ' + d.days + ' 天') + '</span>' +
+            '</div>';
+          }).join('') : '<p class="text-[13px] text-apple-muted text-center py-6">当前筛选下暂无难点记录</p>') +
+        '</div></section>';
+      return html;
+    }
+
+    function kpiCard(title, key, sub, dotClass) {
+      const s = getGlobalStats();
+      const val = key === 'passRate' ? (state.projects.length ? s.passRate + '%' : '—') : String(s[key]);
+      return '<div class="apple-card p-5 flex flex-col justify-between">' +
+        '<div class="flex items-center justify-between">' +
+          '<span class="text-[12.5px] text-apple-muted font-medium">' + title + '</span>' +
+          '<span class="w-2 h-2 rounded-full ' + dotClass + '"></span>' +
+        '</div>' +
+        '<div class="text-[30px] font-semibold tracking-tight tabular-nums text-apple-text my-2 leading-none" data-kpi="' + key + '">' + val + '</div>' +
+        '<div class="text-[11.5px] text-apple-muted">' + sub + '</div>' +
+      '</div>';
+    }
+
+    function renderTrendSVG() {
+      const data = state.trend7Days;
+      const w = 720, h = 144, padL = 24, padR = 12, padT = 14, padB = 20;
+      const isAllZero = data.every(function (d) { return d.added === 0 && d.resolved === 0; });
+      const max = isAllZero ? 4 : Math.max.apply(null, data.reduce(function (acc, d) { return acc.concat([d.added, d.resolved]); }, [4]));
+      const plotW = w - padL - padR, plotH = h - padT - padB;
+      const stepX = plotW / (data.length - 1);
+      const toPt = function (val, i) { return (padL + i * stepX) + ',' + (padT + plotH - (val / max) * plotH); };
+      const gridLines = [0, Math.round(max / 2), max].map(function (v) {
+        const y = padT + plotH - (v / max) * plotH;
+        return '<line x1="' + padL + '" y1="' + y + '" x2="' + (w - padR) + '" y2="' + y + '" stroke="#E5E5EA" stroke-width="1" stroke-dasharray="' + (v === 0 ? '0' : '3 3') + '" />' +
+          '<text x="' + (padL - 6) + '" y="' + (y + 3) + '" text-anchor="end" fill="#AEAEB2" font-size="9.5">' + v + '</text>';
+      }).join('');
+      const labels = data.map(function (d, i) {
+        return '<text x="' + (padL + i * stepX) + '" y="' + (h - 2) + '" text-anchor="middle" fill="#86868B" font-size="10">' + d.day + '</text>';
+      }).join('');
+      if (isAllZero) {
+        return '<div class="w-full"><svg viewBox="0 0 ' + w + ' ' + h + '" class="w-full h-36 overflow-visible">' + gridLines +
+          '<line x1="' + padL + '" y1="' + (padT + plotH) + '" x2="' + (w - padR) + '" y2="' + (padT + plotH) + '" stroke="#AEAEB2" stroke-width="1.5" stroke-dasharray="4 4" />' +
+          labels + '</svg></div>';
+      }
+      const addedPts = data.map(function (d, i) { return toPt(d.added, i); }).join(' ');
+      const resPts = data.map(function (d, i) { return toPt(d.resolved, i); }).join(' ');
+      const dots = data.map(function (d, i) {
+        const a = toPt(d.added, i).split(',');
+        const r = toPt(d.resolved, i).split(',');
+        return '<circle cx="' + a[0] + '" cy="' + a[1] + '" r="2.5" fill="#0071E3" /><circle cx="' + r[0] + '" cy="' + r[1] + '" r="2.5" fill="#34C759" />';
+      }).join('');
+      return '<div class="w-full"><svg viewBox="0 0 ' + w + ' ' + h + '" class="w-full h-36 overflow-visible">' + gridLines +
+        '<polyline fill="none" stroke="#0071E3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" points="' + addedPts + '" />' +
+        '<polyline fill="none" stroke="#34C759" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" points="' + resPts + '" />' +
+        dots + labels + '</svg></div>';
+    }
+
+    // ==================== 4. 导航与交互 ====================
+    function openProject(id) { state.currentView = 'project'; state.selectedProjectId = id; state.subpageFilter = 'all'; render(); }
+    function navigateOverview() { state.currentView = 'overview'; state.selectedProjectId = null; render(); }
+    function setBarMode(mode) { state.barMode = mode; render(); }
+    function setSubpageFilter(f) { state.subpageFilter = f; render(); }
+    function handleSearch(q) { state.searchQuery = q.trim(); render(); }
+    function toggleSidebar() {
+      state.sidebarOpen = !state.sidebarOpen;
+      document.getElementById('assistant-sidebar').classList.toggle('hidden', !state.sidebarOpen);
+    }
+    function toggleDemoData() {
+      if (state.projects.length) {
+        state.projects = [];
+        state.trend7Days = JSON.parse(JSON.stringify(EMPTY_TREND));
+        navigateOverview();
+      } else {
+        state.projects = JSON.parse(JSON.stringify(SAMPLE_PROJECTS));
+        state.trend7Days = JSON.parse(JSON.stringify(SAMPLE_TREND));
+        render();
+      }
+    }
+
+    // ==================== 5. 助手对话与 / 斜杠命令 ====================
+    const chatInput = document.getElementById('chat-input');
+    const slashMenu = document.getElementById('slash-menu');
+    const slashMenuList = document.getElementById('slash-menu-list');
+    let slashMatches = [];
+    let slashSelected = 0;
+
+    function renderChatWelcome() {
+      const box = document.getElementById('chat-messages');
+      box.innerHTML = '<div class="my-auto flex flex-col items-center text-center px-3 py-6">' +
+        '<p class="text-[13.5px] font-medium text-apple-text">随时询问项目进展与风险</p>' +
+        '<p class="text-[12px] text-apple-muted mt-1 mb-4">支持用 <span class="font-mono text-apple-blue bg-apple-blue/10 px-1.5 py-0.5 rounded">/</span> 指令直接维护项目数据</p>' +
+        '<div class="w-full space-y-1.5 text-left">' +
+          '<button onclick="prefillCommand(\'/new \')" class="w-full px-3 py-2 rounded-xl bg-white border border-black/[0.06] hover:border-apple-blue/40 flex items-center justify-between text-[12px] transition"><span class="font-mono text-apple-blue">/new 项目名称</span><span class="text-apple-muted">新建项目</span></button>' +
+          '<button onclick="prefillCommand(\'/add \')" class="w-full px-3 py-2 rounded-xl bg-white border border-black/[0.06] hover:border-apple-blue/40 flex items-center justify-between text-[12px] transition"><span class="font-mono text-apple-blue">/add 项目 难点</span><span class="text-apple-muted">登记新增难点</span></button>' +
+          '<button onclick="prefillCommand(\'/done \')" class="w-full px-3 py-2 rounded-xl bg-white border border-black/[0.06] hover:border-apple-blue/40 flex items-center justify-between text-[12px] transition"><span class="font-mono text-apple-blue">/done 关键词</span><span class="text-apple-muted">标记已解决</span></button>' +
+        '</div></div>';
+    }
+
+    function prefillCommand(cmd) {
+      if (!state.sidebarOpen) toggleSidebar();
+      chatInput.value = cmd;
+      chatInput.focus();
+      updateSlashMenu();
+    }
+
+    function updateSlashMenu() {
+      const val = chatInput.value;
+      if (val.startsWith('/') && val.indexOf(' ') === -1) {
+        slashMatches = SLASH_COMMANDS.filter(function (c) { return c.cmd.indexOf(val) === 0; });
+      } else {
+        slashMatches = [];
+      }
+      if (!slashMatches.length) { slashMenu.classList.add('hidden'); slashSelected = 0; return; }
+      if (slashSelected >= slashMatches.length) slashSelected = 0;
+      slashMenuList.innerHTML = slashMatches.map(function (c, i) {
+        return '<button data-slash-idx="' + i + '" onclick="fillSlash(\'' + c.cmd + ' \')" class="w-full text-left px-2.5 py-2 rounded-xl flex items-center justify-between gap-2 transition ' + (i === slashSelected ? 'bg-apple-blue/10' : 'hover:bg-black/[0.05]') + '">' +
+          '<span class="font-mono text-[12px] text-apple-blue font-medium">' + c.usage + '</span>' +
+          '<span class="text-[11px] text-apple-muted truncate">' + c.desc + '</span></button>';
+      }).join('');
+      slashMenu.classList.remove('hidden');
+    }
+
+    // Tab 补全：补全选中指令的参数模板，并选中首个占位参数
+    function completeSlashTemplate() {
+      const c = slashMatches[slashSelected];
+      if (!c) return false;
+      chatInput.value = c.template;
+      slashMenu.classList.add('hidden');
+      chatInput.focus();
+      // 选中模板中第一个空格后的参数段，方便直接改写
+      const firstSpace = c.template.indexOf(' ');
+      if (firstSpace !== -1) {
+        const secondSpace = c.template.indexOf(' ', firstSpace + 1);
+        const end = secondSpace === -1 ? c.template.length : secondSpace;
+        chatInput.setSelectionRange(firstSpace + 1, end);
+      }
+      return true;
+    }
+
+    chatInput.addEventListener('input', updateSlashMenu);
+
+    chatInput.addEventListener('keydown', function (e) {
+      const menuOpen = !slashMenu.classList.contains('hidden');
+      if (e.key === 'ArrowDown' && menuOpen) {
+        e.preventDefault();
+        slashSelected = (slashSelected + 1) % slashMatches.length;
+        updateSlashMenu();
+      } else if (e.key === 'ArrowUp' && menuOpen) {
+        e.preventDefault();
+        slashSelected = (slashSelected - 1 + slashMatches.length) % slashMatches.length;
+        updateSlashMenu();
+      } else if (e.key === 'Tab' && menuOpen) {
+        e.preventDefault();
+        completeSlashTemplate();
+      } else if (e.key === 'Escape' && menuOpen) {
+        e.preventDefault();
+        slashMenu.classList.add('hidden');
+      } else if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        sendChatMessage();
+      }
+    });
+
+    // 全局 Esc：子页返回总览（输入框/菜单/搜索框优先处理）
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape') return;
+      const active = document.activeElement;
+      if (active === chatInput) return; // 输入框内的 Esc 由输入框处理器先关菜单
+      if (active && active.id === 'global-search') { active.blur(); return; }
+      if (state.currentView === 'project') navigateOverview();
+    });
+
+    function fillSlash(text) {
+      chatInput.value = text;
+      slashMenu.classList.add('hidden');
+      chatInput.focus();
+    }
+
+    function renderPromptChips(chips) {
+      document.getElementById('prompt-chips').innerHTML = chips.map(function (c) {
+        return '<button onclick="quickAsk(this.textContent)" class="text-[11.5px] text-apple-muted hover:text-apple-text bg-white border border-black/[0.06] hover:border-black/[0.15] px-2.5 py-1 rounded-full transition">' + c + '</button>';
+      }).join('');
+    }
+
+    function quickAsk(text) { chatInput.value = text; sendChatMessage(); }
+
+    function appendMessage(role, html) {
+      const box = document.getElementById('chat-messages');
+      if (!state.hasMessages) {
+        state.hasMessages = true;
+        box.innerHTML = '';
+        box.classList.add('space-y-3.5');
+      }
+      const div = document.createElement('div');
+      if (role === 'user') {
+        div.className = 'flex justify-end';
+        div.innerHTML = '<div class="bg-apple-blue text-white px-3.5 py-2 rounded-2xl rounded-tr-sm max-w-[85%]">' + html + '</div>';
+      } else if (role === 'system') {
+        div.className = 'flex justify-center';
+        div.innerHTML = '<div class="bg-black/[0.045] text-apple-muted text-[11.5px] px-3 py-1 rounded-full">' + html + '</div>';
+      } else {
+        div.className = 'flex justify-start';
+        div.innerHTML = '<div class="bg-white border border-black/[0.06] text-apple-text px-3.5 py-2.5 rounded-2xl rounded-tl-sm max-w-[92%] space-y-1.5">' + html + '</div>';
+      }
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function escapeHtml(s) {
+      return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function sendChatMessage() {
+      const raw = chatInput.value.trim();
+      if (!raw) return;
+      chatInput.value = '';
+      slashMenu.classList.add('hidden');
+      appendMessage('user', escapeHtml(raw));
+      if (raw.charAt(0) === '/') { handleSlashCommand(raw); return; }
+      // 单文件演示版：本地按库内数据作答；接后端后由 server/llm-tools.js 的 Function Calling 替代
+      setTimeout(function () {
+        const s = getGlobalStats();
+        if (!state.projects.length) {
+          appendMessage('ai', '当前尚未纳管任何项目。你可以输入 <span class="font-mono text-apple-blue">/new 项目名称</span> 创建第一个项目。');
+          return;
+        }
+        if (raw.indexOf('最多') !== -1) {
+          const top = state.projects.slice().sort(function (a, b) {
+            return b.difficulties.filter(function (d) { return !d.resolved; }).length - a.difficulties.filter(function (d) { return !d.resolved; }).length;
+          })[0];
+          const cnt = top.difficulties.filter(function (d) { return !d.resolved; }).length;
+          appendMessage('ai', '当前待解决难点最多的是 <b>' + top.name + '</b>（共 ' + cnt + ' 项）。<br/><button onclick="openProject(\'' + top.id + '\')" class="mt-1.5 text-[12px] font-medium text-apple-blue hover:underline">查看项目详情 ↗</button>');
+        } else if (raw.indexOf('检查') !== -1 || raw.indexOf('未通过') !== -1) {
+          const failed = state.projects.filter(function (p) { return p.inspection.status !== '通过'; });
+          appendMessage('ai', failed.length
+            ? '目前有 ' + failed.length + ' 个项目待整改：' + failed.map(function (p) { return '<div class="mt-1">· <b>' + p.name + '</b>：' + p.inspection.comment + '</div>'; }).join('')
+            : '当前所有纳管项目的最近一次检查均已通过。');
+        } else {
+          appendMessage('ai', '当前共纳管 <b>' + s.totalProjects + '</b> 个项目，待解决难点 <b>' + s.unresolved + '</b> 项（其中本期新增 <b>' + s.newCount + '</b> 项），检查通过率 <b>' + s.passRate + '%</b>。');
+        }
+      }, 240);
+    }
+
+    function handleSlashCommand(raw) {
+      const parts = raw.split(/\s+/);
+      const cmd = parts[0];
+      if (cmd === '/new') {
+        const name = parts.slice(1).join(' ');
+        if (!name) return appendMessage('system', '用法：/new [项目名称]');
+        const newProj = {
+          id: 'p' + Date.now(),
+          name: name, owner: '未指派', stage: '立项启动',
+          summary: '通过助手快捷创建，可继续对话补充项目背景与里程碑。',
+          inspection: { date: '2026-12-16', status: '通过', comment: '暂无检查记录' },
+          difficulties: []
+        };
+        state.projects.unshift(newProj);
+        render();
+        appendMessage('system', '已新建项目「' + escapeHtml(name) + '」');
+      } else if (cmd === '/del') {
+        const name = parts.slice(1).join(' ');
+        const target = state.projects.find(function (p) { return p.name.indexOf(name) !== -1; });
+        if (!name || !target) return appendMessage('system', '未找到匹配「' + escapeHtml(name || '') + '」的项目');
+        appendMessage('ai', '确认删除项目 <b>' + target.name + '</b> 及其所有难点记录吗？' +
+          '<div class="flex gap-2 mt-2">' +
+            '<button onclick="confirmDelete(\'' + target.id + '\')" class="px-3 py-1 rounded-lg bg-apple-red text-white text-[12px] font-medium">确认删除</button>' +
+            '<button onclick="appendMessage(\'system\',\'已取消删除\')" class="px-3 py-1 rounded-lg bg-black/[0.05] text-apple-muted text-[12px]">取消</button>' +
+          '</div>');
+      } else if (cmd === '/add') {
+        const projName = parts[1];
+        const title = parts.slice(2).join(' ');
+        const target = state.projects.find(function (p) { return p.name.indexOf(projName) !== -1; });
+        if (!target || !title) return appendMessage('system', '用法：/add [项目关键词] [难点描述]');
+        target.difficulties.unshift({ id: 'd' + Date.now(), title: title, resolved: false, isNew: true, days: 0, solution: '待制定对策' });
+        state.trend7Days[state.trend7Days.length - 1].added += 1;
+        render();
+        appendMessage('system', '已为「' + target.name + '」新增难点：' + escapeHtml(title));
+      } else if (cmd === '/done') {
+        const kw = parts.slice(1).join(' ');
+        let hit = null;
+        for (const p of state.projects) {
+          const d = p.difficulties.find(function (x) { return !x.resolved && x.title.indexOf(kw) !== -1; });
+          if (d) { d.resolved = true; hit = { p: p, d: d }; break; }
+        }
+        if (!hit) return appendMessage('system', '未找到包含「' + escapeHtml(kw) + '」的待解决难点');
+        state.trend7Days[state.trend7Days.length - 1].resolved += 1;
+        render();
+        appendMessage('system', '已将「' + hit.d.title + '」标记为已解决');
+      } else if (cmd === '/check') {
+        const projName = parts[1], status = parts[2], comment = parts.slice(3).join(' ') || '无补充评语';
+        const target = state.projects.find(function (p) { return p.name.indexOf(projName) !== -1; });
+        if (!target || !status) return appendMessage('system', '用法：/check [项目关键词] [通过/待整改] [评语]');
+        target.inspection = { date: '2026-12-16', status: status, comment: comment };
+        render();
+        appendMessage('system', '已更新「' + target.name + '」检查状态为：' + status);
+      } else {
+        appendMessage('system', '未知指令 ' + escapeHtml(cmd) + '，输入 / 查看可用指令');
+      }
+    }
+
+    function confirmDelete(id) {
+      const target = state.projects.find(function (p) { return p.id === id; });
+      if (!target) return;
+      state.projects = state.projects.filter(function (p) { return p.id !== id; });
+      if (state.selectedProjectId === id) navigateOverview();
+      else render();
+      appendMessage('system', '已删除项目「' + target.name + '」');
+    }
+
+    window.addEventListener('keydown', function (e) {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        const s = document.getElementById('global-search');
+        if (s) s.focus();
+      }
+    });
+
+    render();
+  </script>
+</body>
+</html>
