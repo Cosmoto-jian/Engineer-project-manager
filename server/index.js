@@ -46,12 +46,18 @@ function seedIfEmpty() {
     ['i3', 'p3', '2026-12-12', '通过', '召回率与权限校验均符合验收标准。'],
     ['i4', 'p4', '2026-12-10', '通过', '核心交互原型评审通过，进入开发排期。']
   ];
-  const seed = db.transaction(() => {
+  // 注意：node:sqlite 的 DatabaseSync 没有 better-sqlite3 式的 db.transaction()，
+  // 这里用显式 BEGIN/COMMIT 做同一件事。
+  db.exec('BEGIN');
+  try {
     projects.forEach((r) => insP.run(...r));
     difficulties.forEach((r) => insD.run(...r));
     inspections.forEach((r) => insI.run(...r));
-  });
-  seed();
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
 }
 seedIfEmpty();
 
