@@ -1,0 +1,18 @@
+{
+  "dependencies": {
+    "express": "^4.19.2"
+  },
+  "description": "AI项目管家 — 工程项目风险监控管理与AI决策平台",
+  "engines": {
+    "node": ">=22.5"
+  },
+  "main": "index.js",
+  "name": "engineer-project-manager",
+  "private": true,
+  "scripts": {
+    "start": "node index.js",
+    "dev": "node index.js"
+  },
+  "type": "commonjs",
+  "version": "0.1.0"
+}
